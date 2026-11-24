@@ -141,3 +141,43 @@ test("toSensorMap: ppb -> ppm, negative gas dropped, first duplicate wins", asyn
   assert.equal(m["H2S(ppm)"], undefined);
   assert.equal(m["Temp(cel)"].value, 38);
 });
+
+test("live monitors: watch parsing and rules", async () => {
+  const { parseWatch } = await import("../src/Utils/garmin.js");
+  const { watchFindings } = await import("../src/Services/live_monitors.js");
+  const now = Date.parse("2026-11-24T06:00:00Z");
+  const min = (m) => now - m * 6e4;
+  const w = parseWatch({
+    hr: { restingHeartRate: 67, maxHeartRate: 160, heartRateValues: [[min(9), 150], [min(6), 152], [min(3), 155], [min(1), null]] },
+    spo2: { latestSpO2: 84, latestSpO2TimestampGMT: "2026-11-24T05:50:00.0" },
+    bb: [{ bodyBatteryValuesArray: [[min(30), 40], [min(5), 10]] }],
+    sum: { data: [{ stress: { avgLevel: 55, maxLevel: 90 } }] },
+  }, now);
+  assert.equal(w.heart_rate, 155);
+  assert.equal(w.heart_rate_recent, 152);
+  assert.equal(w.minutes_since_sync, 3);
+  assert.equal(w.body_battery, 10);
+  const keys = watchFindings(w, now).map((f) => `${f.key}=${f.severity}`);
+  assert.ok(keys.some((k) => /heart rate=high/.test(k)), keys.join());
+  assert.ok(keys.some((k) => /SpO2=critical/.test(k)), keys.join());
+  assert.ok(keys.includes("watch:fatigue=medium") && keys.includes("watch:stress=medium"));
+  // Stale watch: old heart rate is not judged, a sync warning is raised instead.
+  const stale = watchFindings({ ...w, minutes_since_sync: 120, spo2: null }, now).map((f) => f.key);
+  assert.ok(stale.includes("watch:stale") && !stale.some((k) => /heart rate/.test(k)));
+});
+
+test("live monitors: air offline, limits, PPE and alert de-duplication", async () => {
+  const { airInputs, airFindings, ppeFromRoboflow, ppeFindings, newFindings } = await import("../src/Services/live_monitors.js");
+  const readings = airInputs({ "CO(ppm)": { value: 60 }, "Temp(cel)": { value: 30 }, "Temp(orignal)": { value: 45 }, "Noise": { value: 70 }, "Noise max": { value: 99 }, "Humi B": { value: 0 } });
+  assert.deepEqual(readings, { "CO(ppm)": 60, "Temp(cel)": 30, Noise: 70 });
+  assert.deepEqual(airFindings({ isOnline: 0, timeago: "6 days ago" }, readings).map((f) => f.key), ["air:offline"]);
+  const live = airFindings({ isOnline: 1 }, readings);
+  assert.equal(live.length, 1);
+  assert.equal(live[0].severity, "critical"); // CO 60 > 50 ppm
+  const p = ppeFromRoboflow({ predictions: [{ class: "Person" }, { class: "Person" }, { class: "Hardhat" }, { class: "NO-Hardhat" }, { class: "NO-Mask" }] });
+  assert.deepEqual([p.workers, p.compliance, p.missing.helmet, p.missing.mask], [2, 50, 1, 1]);
+  assert.deepEqual(ppeFindings(p).map((f) => f.key), ["ppe:compliance", "ppe:helmet", "ppe:mask"]);
+  const prev = [{ key: "a", severity: "high" }, { key: "b", severity: "medium" }];
+  const next = [{ key: "a", severity: "high" }, { key: "b", severity: "high" }, { key: "c", severity: "medium" }];
+  assert.deepEqual(newFindings(prev, next).map((f) => f.key), ["b", "c"]); // same problem again -> no new alert
+});

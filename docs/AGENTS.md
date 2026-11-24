@@ -93,6 +93,21 @@ flowchart LR
     X -- High / Critical --> AL[Alert 🔔]
 ```
 
+### Live monitors (Air Quality, Worker Health, PPE)
+
+Three agents feed the Health Manager on their own. Each applies the same limits as the rule engine above, stores its latest result, and raises an alert only when a problem is new or gets worse (the same problem is not re-alerted every cycle). The combined score and AI advice refresh whenever the findings change. Screen: AI Agents → heart-monitor icon (Live monitoring).
+
+```mermaid
+flowchart LR
+    AQ[(AQM device<br/>aqi.in)] -- every 5 min --> AA[Air Quality Agent<br/>gas/dust/noise limits · device offline]
+    W[(Garmin watch<br/>Personal API)] -- every 5 min --> WA[Worker Health Agent<br/>HR · SpO₂ · Body Battery · stress · not syncing]
+    D[Drone image] -- each analysis --> PA[PPE Agent<br/>compliance < 80% · missing helmet/vest/mask]
+    AA & WA & PA --> AL[Alerts, new problems only 🔔]
+    AA & WA & PA -- findings changed --> HM{{Health Manager<br/>combined score + AI advice}}
+```
+
+Watch data arrives only after the watch syncs with the Garmin Connect phone app (usually every few minutes). Old heart-rate values and offline AQM readings are not judged; a "not syncing" / "offline" warning is raised instead. A Garmin personal API key reads only its owner's account (one worker); more workers need one key each or Garmin's business Health API.
+
 ## 4. Risk Monitor (continuous spontaneous-heating monitoring)
 
 ```mermaid
@@ -129,4 +144,4 @@ flowchart LR
 
 ## 6. Configuration
 
-`backend/.env`: `LLM_API_KEY` (free Groq key; `LLM_BASE_URL` / `LLM_MODEL` to switch provider), `ROBOFLOW_API_KEY`, `AQI_EMAIL` / `AQI_PASSWORD` / `AQI_DEVICE_SERIAL`, optional `RISK_MONITOR_INTERVAL_MIN`, `RISK_CO_HIGH_PPM`, `RISK_CO_SEVERE_PPM`. Run everything locally with `./start.sh`.
+`backend/.env`: `LLM_API_KEY` (free Groq key; `LLM_BASE_URL` / `LLM_MODEL` to switch provider), `ROBOFLOW_API_KEY`, `AQI_EMAIL` / `AQI_PASSWORD` / `AQI_DEVICE_SERIAL`, optional `RISK_MONITOR_INTERVAL_MIN`, `RISK_CO_HIGH_PPM`, `RISK_CO_SEVERE_PPM`. Live monitors: `WATCH_API_KEY` (Garmin personal API key), optional `WATCH_WORKER_NAME`, `MONITOR_MINE_NAME` (mine name on the alerts), `MONITOR_INTERVAL_MIN` (default 5), `WATCH_STALE_MIN` (default 30), `MINE_TZ` (default `Asia/Kolkata`). Run everything locally with `./start.sh`.
