@@ -108,6 +108,10 @@ flowchart LR
 
 Watch data arrives only after the watch syncs with the Garmin Connect phone app (usually every few minutes). Old heart-rate values and offline AQM readings are not judged; a "not syncing" / "offline" warning is raised instead. A Garmin personal API key reads only its owner's account (one worker); more workers need one key each or Garmin's business Health API.
 
+### Site report (PDF, any user, any time)
+
+Home bar → report icon (on phones: profile menu → Site report). The Report Agent collects the latest inspection, 7-day compliance, shift handover, open/overdue corrective actions, live Air / Worker Health / PPE results with the combined health score, Risk Monitor zones, the latest health assessment and the last 24 h of alerts. An AI executive summary lists the major actions (rule-based list if the AI is unavailable; "Normal" is never reported while an immediate action exists). The app renders it as an A4 PDF to download or share. The report is in English.
+
 ## 4. Risk Monitor (continuous spontaneous-heating monitoring)
 
 ```mermaid

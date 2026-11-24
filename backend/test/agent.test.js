@@ -181,3 +181,17 @@ test("live monitors: air offline, limits, PPE and alert de-duplication", async (
   const next = [{ key: "a", severity: "high" }, { key: "b", severity: "high" }, { key: "c", severity: "medium" }];
   assert.deepEqual(newFindings(prev, next).map((f) => f.key), ["b", "c"]); // same problem again -> no new alert
 });
+
+test("site report: inspection stats and rule-based major actions", async () => {
+  const { inspectionStats, ruleActions } = await import("../src/Services/site_report.js");
+  assert.deepEqual(inspectionStats([{ answer: "YES" }, { answer: "no" }, { answer: "NA" }, { answer: "YES" }]), { yes: 2, no: 1, na: 1, compliance: 67 });
+  assert.equal(inspectionStats([{ answer: "NA" }]).compliance, null);
+  const acts = ruleActions({
+    actions: { overdue_items: [{ action: "Regrade road", area: "Haul Road", owner: "Mine Manager" }] },
+    live_findings: [{ severity: "critical", title: "CO 60 ppm", message: "Withdraw people" }, { severity: "high", title: "PPE 50%", message: "Stop work" }],
+    risk_monitor: [{ zone: "Pile A", level: "High", grade: 3 }, { zone: "Pile B", level: "Low", grade: 1 }],
+    handover: { acknowledged: false },
+  });
+  assert.deepEqual(acts.map((a) => a.priority), ["immediate", "immediate", "immediate", "this shift", "this shift"]);
+  assert.match(acts[0].action, /Overdue: Regrade road/);
+});

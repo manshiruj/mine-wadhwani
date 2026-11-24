@@ -53,6 +53,8 @@ import health_router from "./src/Routes/Health/health.route.js";
 app.use("/api/v1/health", auth_middleware, health_router);
 import monitors_router from "./src/Routes/Monitors/monitors.route.js";
 app.use("/api/v1/monitors", auth_middleware, monitors_router);
+import report_router from "./src/Routes/Reports/report.route.js";
+app.use("/api/v1/reports", auth_middleware, report_router);
 import risk_monitor_router from "./src/Routes/RiskMonitor/risk_monitor.route.js";
 import agents_router from "./src/Routes/Agents/agents.route.js";
 app.use("/api/v1/risk-monitor", auth_middleware, risk_monitor_router);
