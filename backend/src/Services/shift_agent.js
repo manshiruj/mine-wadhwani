@@ -5,8 +5,10 @@ import AlertModel from "../Models/alert.model.js";
 
 const DUE_HOURS = { critical: 4, high: 12, medium: 24, low: 72 };
 const SEVERITIES = Object.keys(DUE_HOURS);
+// Server runs in UTC (Render): show deadlines in the mine's local time.
+const MINE_TIME = { timeZone: process.env.MINE_TZ || "Asia/Kolkata" };
 // Rule-based floor so critical hazards are caught even when the AI is off or wrong.
-const CRITICAL_WORDS = /gas|methane|ch4|\bco\b|h2s|fire|explos|collapse|slope fail|landslide|inrush|flood|electrocut|live wire|brake fail/i;
+const CRITICAL_WORDS = /gas|methane|ch4|carbon monoxide|\bco\b(?!-)|h2s|fire|explos|collapse|slope fail|landslide|inrush|flood|electrocut|live wire|brake fail/i;
 const HIGH_WORDS = /gradient|speed|slope|bench|crack|edge|berm|parapet|brake|ventilat|dust|ppe|helmet|guard|blast|overhang|water/i;
 
 export const nextShift = (shift, date) => {
@@ -112,7 +114,7 @@ export const runShiftAgent = async (inspection, user, language = "English") => {
         type: "critical_finding",
         severity: a.severity === "critical" ? "critical" : "high",
         title: `${a.severity.toUpperCase()}: ${a.questionText?.slice(0, 80)}`,
-        message: `${inspection.Inspection_type} · ${inspection.area} · Shift ${inspection.shift}. ${a.issue || ""} Action: ${a.action}. Due ${a.dueAt.toLocaleString("en-IN")}.`,
+        message: `${inspection.Inspection_type} · ${inspection.area} · Shift ${inspection.shift}. ${a.issue || ""} Action: ${a.action}. Due ${a.dueAt.toLocaleString("en-IN", MINE_TIME)}.`,
         refId: a._id,
         createdBy: user?._id,
       })),
@@ -172,7 +174,7 @@ export const escalateOverdue = async () => {
       type: "overdue_action",
       severity: a.severity === "critical" ? "critical" : "high",
       title: `Overdue action: ${a.questionText?.slice(0, 80)}`,
-      message: `${a.action} — owner ${a.owner}, was due ${a.dueAt.toLocaleString("en-IN")}. Escalated to mine admin.`,
+      message: `${a.action} — owner ${a.owner}, was due ${a.dueAt.toLocaleString("en-IN", MINE_TIME)}. Escalated to mine admin.`,
       refId: a._id,
     });
   }

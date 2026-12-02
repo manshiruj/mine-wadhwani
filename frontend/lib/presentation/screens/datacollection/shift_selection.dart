@@ -135,41 +135,6 @@ class _ShiftSelectionPageState extends State<ShiftSelectionPage>
   //
   // Single place that decides which overview page to open based on the
   // selected inspection type. Add new inspection types here as the app grows.
-
-  // void _onNext() {
-  //   final shift = int.parse(_selectedShift!);
-  //   final type = _selectedInspectionType!;
-
-  //   if (type == 'Stockpile inspection') {
-  //     context.router.push(StockpileOverviewRoute(
-  //       mineName: widget.mineName,
-  //       mineType: widget.mineType,
-  //       area: widget.area,
-  //       shift: shift,
-  //       inspectionType: type,
-  //       company: widget.company,
-  //     ));
-  //   } else if (type == 'Haul Road inspection') {
-  //     // ── NEW: routes to HaulRoadOverviewPage ──────────────────────────
-  //     context.router.push(HaulRoadOverviewRoute(
-  //       mineName: widget.mineName,
-  //       mineType: widget.mineType,
-  //       area: widget.area,
-  //       shift: shift,
-  //       inspectionType: type,
-  //       company: widget.company,
-  //     ));
-  //   } else {
-  //     // All other inspection types → generic checklist flow
-  //     context.router.push(ChecklistOverviewRoute(
-  //       mineName: widget.mineName,
-  //       mineType: widget.mineType,
-  //       area: widget.area,
-  //       shift: shift,
-  //       inspectionType: type,
-  //     ));
-  //   }
-  // }
   void _onNext() async {
     final shift = int.parse(_selectedShift!);
     final type = _selectedInspectionType!;

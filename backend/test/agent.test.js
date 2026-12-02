@@ -195,3 +195,36 @@ test("site report: inspection stats and rule-based major actions", async () => {
   assert.deepEqual(acts.map((a) => a.priority), ["immediate", "immediate", "immediate", "this shift", "this shift"]);
   assert.match(acts[0].action, /Overdue: Regrade road/);
 });
+
+test("ruleSeverity: 'co-ordinate' is not carbon monoxide", () => {
+  assert.equal(ruleSeverity("Co-ordinate with the blasting crew"), "high"); // "blast" only
+  assert.equal(ruleSeverity("CO reading 60 ppm near face"), "critical");
+  assert.equal(ruleSeverity("Carbon monoxide smell reported"), "critical");
+});
+
+// Uses a throwaway database (never production); skipped when MONGODB_URI is not set.
+test("save_data: a submitted inspection cannot be overwritten (409)", { skip: !process.env.MONGODB_URI && "MONGODB_URI not set" }, async () => {
+  const mongoose = (await import("mongoose")).default;
+  const QuestionModel = (await import("../src/Models/form_data.model.js")).default;
+  const { save_data } = await import("../src/Controller/forms_data.controller.js");
+  await mongoose.connect(process.env.MONGODB_URI, { dbName: "agent_smoke" });
+  try {
+    const call = async (body) => {
+      const out = {};
+      await save_data({ body, headers: {}, user: {} }, { status: (c) => ((out.code = c), { json: (j) => ((out.body = j), out) }) });
+      return out;
+    };
+    const base = { mine_name: "Smoke", mine_type: "Opencast", area: "Pile", shift: 1, Inspection_type: "Stockpile inspection", Inspector_id: new mongoose.Types.ObjectId().toString(), checklistData: [{ questionCode: "Q1", answer: "YES" }] };
+    const draft = await call(base);
+    assert.equal(draft.code, 201);
+    const id = draft.body.data._id.toString();
+    assert.equal((await call({ ...base, inspectionId: id })).body.data._id.toString(), id); // re-save updates the same draft
+    await QuestionModel.updateOne({ _id: id }, { completed: true, signature: "signed" });
+    assert.equal((await call({ ...base, inspectionId: id })).code, 409);
+    const doc = await QuestionModel.findById(id).lean();
+    assert.deepEqual([doc.completed, doc.signature], [true, "signed"]);
+  } finally {
+    await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+  }
+});

@@ -93,6 +93,10 @@ const save_data = async (req, res) => {
     let Question;
     if (inspectionId) {
       Question = await QuestionModel.findById(inspectionId);
+      // A submitted (signed) inspection is final: a late autosave or retry must not turn it back into a draft.
+      if (Question?.completed) {
+        return res.status(409).json(ApiResponse.error("Inspection already submitted", 409));
+      }
     }
 
     if (!Question) {
@@ -134,7 +138,6 @@ const save_data = async (req, res) => {
       });
     }
 
-    console.log(Question);
     if (Question.completed) {
       // Background: corrective actions, alerts and next-shift handover (never blocks the submit).
       track("shift", () => runShiftAgent(Question, req.user, languageFromReq(req)),

@@ -36,6 +36,8 @@ const ReadingSchema = new mongoose.Schema(
   { timestamps: true },
 );
 ReadingSchema.index({ monitor: 1, taken_at: -1 });
+// Auto-delete after 90 days so the 10-min monitor cycle cannot fill the database.
+ReadingSchema.index({ taken_at: 1 }, { expireAfterSeconds: 90 * 86400 });
 
 const AssessmentSchema = new mongoose.Schema(
   {
@@ -58,6 +60,7 @@ const AssessmentSchema = new mongoose.Schema(
   { timestamps: true },
 );
 AssessmentSchema.index({ monitor: 1, createdAt: -1 });
+AssessmentSchema.index({ createdAt: 1 }, { expireAfterSeconds: 90 * 86400 });
 
 export const RiskMonitorModel = mongoose.model("RiskMonitor", MonitorSchema);
 export const RiskReadingModel = mongoose.model("RiskReading", ReadingSchema);

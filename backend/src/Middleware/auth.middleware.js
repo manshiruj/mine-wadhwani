@@ -12,22 +12,15 @@ const auth_middleware = async (req, res, next) => {
     } else if (req.headers.token) {
       token = req.headers.token;
     }
-    console.log(token);
     if (!token) {
-      console.log("token nahi aaya hai");
       return res
         .status(401)
         .json(ApiResponse.error(`No authorization token provided`, 401));
     }
-    console.log(
-      "process.env.Authentication_for_jsonwebtoken:",
-      process.env.Authentication_for_jsonwebtoken,
-    );
     const decoded = jwt.verify(
       token,
       process.env.Authentication_for_jsonwebtoken,
     );
-    console.log(decoded);
     const user = await UserModel.findById(decoded._id)
       .select("-password")
       .lean();
