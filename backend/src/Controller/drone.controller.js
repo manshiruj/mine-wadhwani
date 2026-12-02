@@ -1,3 +1,4 @@
+import { recordPpe } from "../Services/live_monitors.js";
 import ApiResponse from "../Utils/Apiresponse.js";
 
 // Roboflow hosted PPE model. Key stays server-side (ROBOFLOW_API_KEY).
@@ -26,6 +27,8 @@ const analyze_ppe = async (req, res) => {
       console.error("Roboflow error:", rf.status, json);
       return res.status(502).json(ApiResponse.error(`PPE analysis failed: ${json.message ?? rf.status}`, 502));
     }
+    // PPE Agent: record the result and alert on violations (never blocks the response).
+    recordPpe(json).catch((e) => console.error("PPE agent error:", e.message));
     return res.status(200).json(json);
   } catch (error) {
     console.error("Roboflow proxy error:", error.message);

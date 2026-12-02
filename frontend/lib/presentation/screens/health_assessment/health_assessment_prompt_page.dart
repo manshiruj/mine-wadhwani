@@ -1,6 +1,7 @@
 import 'package:mine_wadhwani/core/l10n/app_language.dart';
 import 'package:mine_wadhwani/core/network/api_client.dart';
 import 'package:mine_wadhwani/core/di/injection_container.dart';
+import 'package:mine_wadhwani/core/error/exceptions.dart';
 import 'package:flutter/material.dart';
 import 'package:mine_wadhwani/data/models/health_assessment/health_assessment_model.dart';
 import 'package:mine_wadhwani/presentation/screens/health_assessment/risk_summary_sheet.dart';
@@ -128,6 +129,30 @@ class _HealthAssessmentPromptPageState
 
   TextEditingController _droneController(String key) =>
       _droneControllers.putIfAbsent(key, () => TextEditingController());
+
+  bool _fetchingWatch = false;
+
+  /// Fills the first worker from the Garmin watch linked on the server (Worker Health agent).
+  Future<void> _fetchFromWatch() async {
+    setState(() => _fetchingWatch = true);
+    try {
+      final res = await sl<ApiClient>().get('/api/v1/monitors/watch');
+      final w = ((res.data as Map)['data'] as Map).cast<String, dynamic>();
+      if (_workerIds.isEmpty) _addWorker();
+      final id = _workerIds.first;
+      _workerNameControllers[id]!.text = '${w['worker'] ?? ''}';
+      _workerHrControllers[id]!.text = '${w['heart_rate'] ?? ''}';
+      _workerSpo2Controllers[id]!.text = '${w['spo2'] ?? ''}';
+      final age = w['minutes_since_sync'];
+      if (mounted && age is num && age > 30) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${tr('last_sync')}: $age min')));
+      }
+    } on ServerException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _fetchingWatch = false);
+    }
+  }
 
   void _addWorker() {
     final id = 'w${_workerCounter++}';
@@ -916,6 +941,14 @@ Widget _buildAqmCard() {
               SizedBox(width: 8),
               Text(tr('Smartwatch Spot-Check'), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
             ],
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _fetchingWatch ? null : _fetchFromWatch,
+            icon: _fetchingWatch
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.sync_rounded, size: 18, color: _headerColor),
+            label: Text(tr('fetch_from_watch'), style: TextStyle(color: _headerColor, fontWeight: FontWeight.w600)),
           ),
           const SizedBox(height: 12),
           ..._workerIds.asMap().entries.map((entry) {

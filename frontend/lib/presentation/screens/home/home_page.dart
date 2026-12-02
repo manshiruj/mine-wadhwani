@@ -12,6 +12,7 @@ import 'package:mine_wadhwani/presentation/screens/notifications/notification_sc
 import 'package:mine_wadhwani/presentation/screens/pending_inspections/pending_inspections_screen.dart';
 import 'package:mine_wadhwani/presentation/screens/profile/profile_screen.dart';
 import 'package:mine_wadhwani/presentation/screens/risk_analysis/risk_analysis_screen.dart';
+import 'package:mine_wadhwani/presentation/screens/report/site_report_screen.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:mine_wadhwani/core/di/injection_container.dart';
 import 'package:mine_wadhwani/core/l10n/app_language.dart';
@@ -521,6 +522,14 @@ class HomePage extends StatelessWidget {
             SizedBox(width: narrow ? 4 : 12),
 
             // AI agents status
+            // On phones the report is in the profile menu (no room in the bar).
+            if (!narrow) IconButton(
+              tooltip: tr('site_report'),
+              visualDensity: narrow ? VisualDensity.compact : null,
+              icon: const Icon(Icons.summarize_outlined, color: Colors.white, size: 24),
+              onPressed: () => Navigator.push(
+                  context, MaterialPageRoute(builder: (_) => const SiteReportScreen())),
+            ),
             IconButton(
               tooltip: tr('ai_agents'),
               visualDensity: narrow ? VisualDensity.compact : null,
@@ -658,6 +667,16 @@ class HomePage extends StatelessWidget {
                   ),
                 ),
                 PopupMenuItem(
+                  value: 'report',
+                  child: Row(
+                    children: [
+                      Icon(Icons.summarize_outlined, size: 17, color: Colors.black54),
+                      SizedBox(width: 10),
+                      Text(tr('site_report'), style: TextStyle(fontSize: 13)),
+                    ],
+                  ),
+                ),
+                PopupMenuItem(
                   value: 'logout',
                   child: Row(
                     children: [
@@ -678,6 +697,8 @@ class HomePage extends StatelessWidget {
               onSelected: (value) {
                 if (value == 'logout') {
                   context.read<AuthBloc>().add(const AuthLogoutRequested());
+                } else if (value == 'report') {
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const SiteReportScreen()));
                 } else if (value == 'profile') {
                   Navigator.push(
                     context,

@@ -141,3 +141,90 @@ test("toSensorMap: ppb -> ppm, negative gas dropped, first duplicate wins", asyn
   assert.equal(m["H2S(ppm)"], undefined);
   assert.equal(m["Temp(cel)"].value, 38);
 });
+
+test("live monitors: watch parsing and rules", async () => {
+  const { parseWatch } = await import("../src/Utils/garmin.js");
+  const { watchFindings } = await import("../src/Services/live_monitors.js");
+  const now = Date.parse("2026-11-24T06:00:00Z");
+  const min = (m) => now - m * 6e4;
+  const w = parseWatch({
+    hr: { restingHeartRate: 67, maxHeartRate: 160, heartRateValues: [[min(9), 150], [min(6), 152], [min(3), 155], [min(1), null]] },
+    spo2: { latestSpO2: 84, latestSpO2TimestampGMT: "2026-11-24T05:50:00.0" },
+    bb: [{ bodyBatteryValuesArray: [[min(30), 40], [min(5), 10]] }],
+    sum: { data: [{ stress: { avgLevel: 55, maxLevel: 90 } }] },
+  }, now);
+  assert.equal(w.heart_rate, 155);
+  assert.equal(w.heart_rate_recent, 152);
+  assert.equal(w.minutes_since_sync, 3);
+  assert.equal(w.body_battery, 10);
+  const keys = watchFindings(w, now).map((f) => `${f.key}=${f.severity}`);
+  assert.ok(keys.some((k) => /heart rate=high/.test(k)), keys.join());
+  assert.ok(keys.some((k) => /SpO2=critical/.test(k)), keys.join());
+  assert.ok(keys.includes("watch:fatigue=medium") && keys.includes("watch:stress=medium"));
+  // Stale watch: old heart rate is not judged, a sync warning is raised instead.
+  const stale = watchFindings({ ...w, minutes_since_sync: 120, spo2: null }, now).map((f) => f.key);
+  assert.ok(stale.includes("watch:stale") && !stale.some((k) => /heart rate/.test(k)));
+});
+
+test("live monitors: air offline, limits, PPE and alert de-duplication", async () => {
+  const { airInputs, airFindings, ppeFromRoboflow, ppeFindings, newFindings } = await import("../src/Services/live_monitors.js");
+  const readings = airInputs({ "CO(ppm)": { value: 60 }, "Temp(cel)": { value: 30 }, "Temp(orignal)": { value: 45 }, "Noise": { value: 70 }, "Noise max": { value: 99 }, "Humi B": { value: 0 } });
+  assert.deepEqual(readings, { "CO(ppm)": 60, "Temp(cel)": 30, Noise: 70 });
+  assert.deepEqual(airFindings({ isOnline: 0, timeago: "6 days ago" }, readings).map((f) => f.key), ["air:offline"]);
+  const live = airFindings({ isOnline: 1 }, readings);
+  assert.equal(live.length, 1);
+  assert.equal(live[0].severity, "critical"); // CO 60 > 50 ppm
+  const p = ppeFromRoboflow({ predictions: [{ class: "Person" }, { class: "Person" }, { class: "Hardhat" }, { class: "NO-Hardhat" }, { class: "NO-Mask" }] });
+  assert.deepEqual([p.workers, p.compliance, p.missing.helmet, p.missing.mask], [2, 50, 1, 1]);
+  assert.deepEqual(ppeFindings(p).map((f) => f.key), ["ppe:compliance", "ppe:helmet", "ppe:mask"]);
+  const prev = [{ key: "a", severity: "high" }, { key: "b", severity: "medium" }];
+  const next = [{ key: "a", severity: "high" }, { key: "b", severity: "high" }, { key: "c", severity: "medium" }];
+  assert.deepEqual(newFindings(prev, next).map((f) => f.key), ["b", "c"]); // same problem again -> no new alert
+});
+
+test("site report: inspection stats and rule-based major actions", async () => {
+  const { inspectionStats, ruleActions } = await import("../src/Services/site_report.js");
+  assert.deepEqual(inspectionStats([{ answer: "YES" }, { answer: "no" }, { answer: "NA" }, { answer: "YES" }]), { yes: 2, no: 1, na: 1, compliance: 67 });
+  assert.equal(inspectionStats([{ answer: "NA" }]).compliance, null);
+  const acts = ruleActions({
+    actions: { overdue_items: [{ action: "Regrade road", area: "Haul Road", owner: "Mine Manager" }] },
+    live_findings: [{ severity: "critical", title: "CO 60 ppm", message: "Withdraw people" }, { severity: "high", title: "PPE 50%", message: "Stop work" }],
+    risk_monitor: [{ zone: "Pile A", level: "High", grade: 3 }, { zone: "Pile B", level: "Low", grade: 1 }],
+    handover: { acknowledged: false },
+  });
+  assert.deepEqual(acts.map((a) => a.priority), ["immediate", "immediate", "immediate", "this shift", "this shift"]);
+  assert.match(acts[0].action, /Overdue: Regrade road/);
+});
+
+test("ruleSeverity: 'co-ordinate' is not carbon monoxide", () => {
+  assert.equal(ruleSeverity("Co-ordinate with the blasting crew"), "high"); // "blast" only
+  assert.equal(ruleSeverity("CO reading 60 ppm near face"), "critical");
+  assert.equal(ruleSeverity("Carbon monoxide smell reported"), "critical");
+});
+
+// Uses a throwaway database (never production); skipped when MONGODB_URI is not set.
+test("save_data: a submitted inspection cannot be overwritten (409)", { skip: !process.env.MONGODB_URI && "MONGODB_URI not set" }, async () => {
+  const mongoose = (await import("mongoose")).default;
+  const QuestionModel = (await import("../src/Models/form_data.model.js")).default;
+  const { save_data } = await import("../src/Controller/forms_data.controller.js");
+  await mongoose.connect(process.env.MONGODB_URI, { dbName: "agent_smoke" });
+  try {
+    const call = async (body) => {
+      const out = {};
+      await save_data({ body, headers: {}, user: {} }, { status: (c) => ((out.code = c), { json: (j) => ((out.body = j), out) }) });
+      return out;
+    };
+    const base = { mine_name: "Smoke", mine_type: "Opencast", area: "Pile", shift: 1, Inspection_type: "Stockpile inspection", Inspector_id: new mongoose.Types.ObjectId().toString(), checklistData: [{ questionCode: "Q1", answer: "YES" }] };
+    const draft = await call(base);
+    assert.equal(draft.code, 201);
+    const id = draft.body.data._id.toString();
+    assert.equal((await call({ ...base, inspectionId: id })).body.data._id.toString(), id); // re-save updates the same draft
+    await QuestionModel.updateOne({ _id: id }, { completed: true, signature: "signed" });
+    assert.equal((await call({ ...base, inspectionId: id })).code, 409);
+    const doc = await QuestionModel.findById(id).lean();
+    assert.deepEqual([doc.completed, doc.signature], [true, "signed"]);
+  } finally {
+    await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+  }
+});

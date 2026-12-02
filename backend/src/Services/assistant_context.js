@@ -13,7 +13,12 @@ ABOUT THE APP (Wadhwani / AIMSURE mine digital inspection):
 - Health assessment: AQM readings (PM2.5, CO, CO2, H2S, methane, temperature, noise) and drone PPE detection (Roboflow model: Hardhat / Safety Vest / Mask and their NO- classes). Flags raise alerts.
 - Admin dashboard: compliance % = YES / (YES + NO), per mine, per shift and daily trend.
 
-RISK ANALYTICS (spontaneous heating risk index, 0-100) as computed in the app:
+RISK ANALYSIS (stockpile spontaneous heating): the Risk Analysis screen and the Risk Monitor agent both use a trained ML model
+(gradient-boosted trees on published lab data; inputs coal temperature, CO, CO/CO2, Graham's ratio, O2 deficit, C2H4) that predicts a
+heating grade 0-5 (Safe, Low, Moderate, High, Severe, Critical), raised further by fixed safety rules (coal temperature bands 50/60/100/120/230 C,
+CO action levels, C2H4 detected, rising trends), with an AI explanation. Risk index = expected grade / 5 * 100.
+The older fixed formula below is kept only as the "baseline index" for comparison:
+LEGACY HEATING INDEX (0-100):
   score = 35*gradeWeight + 20*tNorm + 15*rhNorm + 15*coNorm + 10*o2Norm + 5*finesNorm   (clamped 0-100)
   gradeWeight by coal grade: G1 0.05, G2 0.08, G3 0.10, G4 0.18, G5 0.22, G6 0.26, G7 0.34, G8 0.38, G9 0.42, G10 0.58, G11 0.64, G12 0.70, G13 0.85, G14 1.00 (lower-rank coal heats more easily)
   tNorm = (T°C - 10)/50, rhNorm = (100 - RH%)/100 (drier = riskier), coNorm = CO/500 (the screen labels CO in ppb), o2Norm = (21 - O2%)/21, finesNorm = fines%/100; each clamped 0-1.
