@@ -1253,6 +1253,7 @@ class _HealthAssessmentPromptPageState
   final Map<String, TextEditingController> _workerNameControllers = {};
   final Map<String, TextEditingController> _workerHrControllers = {};
   final Map<String, TextEditingController> _workerSpo2Controllers = {};
+  final Map<String, Map<String, String>> _workerWatch = {}; // extra smartwatch values per worker
   int _workerCounter = 0;
 
   final List<String> _zones = [
@@ -1320,7 +1321,24 @@ class _HealthAssessmentPromptPageState
       _workerHrControllers[id]!.text = '${w['heart_rate'] ?? ''}';
       _workerSpo2Controllers[id]!.text = '${w['spo2'] ?? ''}';
       final age = w['minutes_since_sync'];
-      if (mounted && age is num && age > 30) {
+      String? v(String k, [String unit = '']) => w[k] == null ? null : '${w[k]}$unit';
+      setState(() => _workerWatch[id] = {
+            for (final e in {
+              'Resting HR': v('resting_heart_rate', ' bpm'),
+              'Max HR today': v('max_heart_rate_today', ' bpm'),
+              'Respiration': v('respiration', ' brpm'),
+              'Body Battery': v('body_battery', '/100'),
+              'Stress avg / max': w['stress_avg'] == null ? null : '${w['stress_avg']} / ${w['stress_max'] ?? '-'}',
+              'SpO2 lowest today': v('spo2_lowest_today', ' %'),
+              'SpO2 7-day avg': v('spo2_7day_avg', ' %'),
+              'Steps today': v('steps'),
+              'Last sync': v('minutes_since_sync', ' min ago'),
+            }.entries)
+              if (e.value != null) e.key: e.value!,
+          });
+      if (mounted && w['spo2'] == null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('spo2_none_today'))));
+      } else if (mounted && age is num && age > 30) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${tr('last_sync')}: $age min')));
       }
     } on ServerException catch (e) {
@@ -1457,6 +1475,7 @@ class _HealthAssessmentPromptPageState
       _workerNameControllers.remove(id)?.dispose();
       _workerHrControllers.remove(id)?.dispose();
       _workerSpo2Controllers.remove(id)?.dispose();
+      _workerWatch.remove(id);
     });
   }
 
@@ -1567,7 +1586,7 @@ class _HealthAssessmentPromptPageState
         final hr = _workerHrControllers[id]?.text.trim() ?? '';
         final spo2 = _workerSpo2Controllers[id]?.text.trim() ?? '';
         if (name.isNotEmpty || hr.isNotEmpty || spo2.isNotEmpty) {
-          workerReadings.add(WorkerReading(name: name, heartRate: hr, spo2: spo2));
+          workerReadings.add(WorkerReading(name: name, heartRate: hr, spo2: spo2, watch: _workerWatch[id] ?? const {}));
         }
       }
     }
@@ -1594,7 +1613,7 @@ class _HealthAssessmentPromptPageState
       'aqm': r.aqmReadings,
       'ppe': r.droneReadings,
       'workers': [
-        for (final w in r.workerReadings) {'name': w.name, 'heartRate': w.heartRate, 'spo2': w.spo2}
+        for (final w in r.workerReadings) {'name': w.name, 'heartRate': w.heartRate, 'spo2': w.spo2, if (w.watch.isNotEmpty) 'watch': w.watch}
       ],
       'persist': persist,
     });
@@ -2247,6 +2266,20 @@ Widget _buildAqmCard() {
             isFlagged: () => _isSpo2Flagged(_workerSpo2Controllers[id]!.text),
             flagMessage: 'Below safe oxygen level (< ${HealthThresholds.minSpo2.toInt()}%)',
           ),
+          if (_workerWatch[id]?.isNotEmpty ?? false) ...[
+            const SizedBox(height: 4),
+            Text(tr('From the watch'), style: TextStyle(fontSize: 12, color: Colors.grey[600], fontWeight: FontWeight.w600)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final e in _workerWatch[id]!.entries)
+                Chip(
+                  visualDensity: VisualDensity.compact,
+                  backgroundColor: const Color(0xFFF5F7FA),
+                  side: const BorderSide(color: Color(0xFFE0E3EA)),
+                  label: Text('${tr(e.key)}: ${e.value}', style: const TextStyle(fontSize: 12)),
+                ),
+            ]),
+          ],
         ],
       ),
     );

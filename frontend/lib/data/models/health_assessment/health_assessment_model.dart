@@ -24,11 +24,14 @@ class WorkerReading {
   final String name;
   final String heartRate;
   final String spo2;
+  /// Extra values fetched from the smartwatch (label -> value with unit), shown as-is.
+  final Map<String, String> watch;
 
   const WorkerReading({
     required this.name,
     required this.heartRate,
     required this.spo2,
+    this.watch = const {},
   });
 
   bool get heartRateFlagged {
@@ -49,12 +52,14 @@ class WorkerReading {
         'name': name,
         'heartRate': heartRate,
         'spo2': spo2,
+        if (watch.isNotEmpty) 'watch': watch,
       };
 
   factory WorkerReading.fromJson(Map<String, dynamic> json) => WorkerReading(
         name: json['name'] as String? ?? '',
         heartRate: json['heartRate'] as String? ?? '',
         spo2: json['spo2'] as String? ?? '',
+        watch: (json['watch'] as Map?)?.cast<String, String>() ?? const {},
       );
 }
 

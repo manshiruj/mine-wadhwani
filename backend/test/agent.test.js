@@ -157,6 +157,8 @@ test("live monitors: watch parsing and rules", async () => {
   assert.equal(w.heart_rate_recent, 152);
   assert.equal(w.minutes_since_sync, 3);
   assert.equal(w.body_battery, 10);
+  const extra = parseWatch({ hr: null, spo2: { lastSevenDaysAvgSpO2: 94.25, latestSpO2: null }, sum: { data: [{ respiration: { latestValue: 14 }, bodyBattery: { latestValue: 65 } }] } });
+  assert.deepEqual([extra.spo2, extra.spo2_7day_avg, extra.respiration, extra.body_battery], [null, 94.25, 14, 65]);
   const keys = watchFindings(w, now).map((f) => `${f.key}=${f.severity}`);
   assert.ok(keys.some((k) => /heart rate=high/.test(k)), keys.join());
   assert.ok(keys.some((k) => /SpO2=critical/.test(k)), keys.join());

@@ -4,17 +4,23 @@
 const BASE = "https://personal.connectapi.garmin.com";
 let token = null;
 let tokenExp = 0;
+let retryAfter = 0; // after a 429, wait before asking Garmin for a token again
 
 export const garminEnabled = () => Boolean(process.env.WATCH_API_KEY);
 
 const getToken = async () => {
   if (token && Date.now() < tokenExp - 3600e3) return token;
+  if (Date.now() < retryAfter) throw new Error(`Garmin rate limit: retrying after ${new Date(retryAfter).toLocaleTimeString("en-IN", { timeZone: process.env.MINE_TZ || "Asia/Kolkata" })}`);
   const r = await fetch(`${BASE}/personalapitoken-service/personal-api/personal-api-key/token`, {
     method: "POST",
     headers: { Accept: "*/*", Authorization: `ApiKey ${process.env.WATCH_API_KEY}` },
   });
   const t = (await r.text()).trim();
-  if (!r.ok) throw new Error(`Garmin token request failed (${r.status}): the personal API key may have expired`);
+  if (r.status === 429) {
+    retryAfter = Date.now() + (Number(r.headers.get("retry-after")) * 1000 || 30 * 60e3);
+    throw new Error("Garmin token request rate-limited (429): too many token requests, backing off");
+  }
+  if (!r.ok) throw new Error(`Garmin token request failed (${r.status})${r.status === 401 || r.status === 403 ? ": the personal API key may have expired" : ""}`);
   token = t;
   try {
     tokenExp = JSON.parse(Buffer.from(t.split(".")[1], "base64url")).exp * 1000;
@@ -48,7 +54,8 @@ export const parseWatch = ({ hr, spo2, bb, sum }, now = Date.now()) => {
   const recent = samples.slice(-3).map((s) => s[1]).sort((a, b) => a - b);
   const bbReport = Array.isArray(bb) ? bb[0] : bb;
   const bbVals = (bbReport?.bodyBatteryValuesArray ?? []).filter((s) => Array.isArray(s) && s[1] != null);
-  const stress = (sum?.data?.[0] ?? {}).stress ?? {};
+  const day = sum?.data?.[0] ?? {};
+  const stress = day.stress ?? {};
   return {
     heart_rate: last ? last[1] : null,
     heart_rate_recent: recent.length ? recent[Math.floor(recent.length / 2)] : null, // median of last 3 samples (~6 min)
@@ -57,7 +64,11 @@ export const parseWatch = ({ hr, spo2, bb, sum }, now = Date.now()) => {
     max_heart_rate_today: hr?.maxHeartRate ?? null,
     spo2: spo2?.latestSpO2 ?? null,
     spo2_at: gmt(spo2?.latestSpO2TimestampGMT),
-    body_battery: bbVals.at(-1)?.[1] ?? null,
+    spo2_lowest_today: spo2?.lowestSpO2 ?? null,
+    spo2_7day_avg: spo2?.lastSevenDaysAvgSpO2 ?? null, // context only: never use as a current reading
+    body_battery: bbVals.at(-1)?.[1] ?? day.bodyBattery?.latestValue ?? null,
+    respiration: day.respiration?.latestValue ?? null, // breaths per minute
+    steps: day.movement?.steps?.value ?? null,
     stress_avg: stress.avgLevel ?? null,
     stress_max: stress.maxLevel ?? null,
     minutes_since_sync: last ? Math.round((now - last[0]) / 6e4) : null,

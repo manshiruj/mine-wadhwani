@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:mine_wadhwani/core/routing/app_router.gr.dart';
 import 'package:mine_wadhwani/data/models/health_assessment/health_assessment_model.dart';
 import 'package:mine_wadhwani/presentation/screens/health_assessment/health_assessment_prompt_page.dart';
+import 'package:mine_wadhwani/core/widgets/lockable_menu_item.dart';
 import 'mine_info_page.dart';
 
 
@@ -63,6 +64,9 @@ class _ShiftSelectionPageState extends State<ShiftSelectionPage>
     'Haul Road inspection',
     'Stockpile inspection',
   ];
+
+  // Only these have a checklist uploaded; the rest stay locked until their checklists are added.
+  static const _readyInspectionTypes = {'Haul Road inspection', 'Stockpile inspection'};
 
   bool get _canProceed =>
       _mineInfoReviewed &&
@@ -256,6 +260,7 @@ class _ShiftSelectionPageState extends State<ShiftSelectionPage>
               icon: Icons.assignment_rounded,
               value: _selectedInspectionType,
               items: _inspectionTypes,
+              locked: _inspectionTypes.where((t) => !_readyInspectionTypes.contains(t)).toSet(),
               onChanged: (val) =>
                   setState(() => _selectedInspectionType = val),
             ),
@@ -383,6 +388,7 @@ class _ShiftSelectionPageState extends State<ShiftSelectionPage>
     required String? value,
     required List<String> items,
     required void Function(String?) onChanged,
+    Set<String> locked = const {},
   }) {
     return GestureDetector(
       onTap: _mineInfoReviewed ? null : _onLockedTap,
@@ -397,6 +403,7 @@ class _ShiftSelectionPageState extends State<ShiftSelectionPage>
             value: value,
             items: items,
             onChanged: onChanged,
+            locked: locked,
           ),
         ),
       ),
@@ -620,6 +627,7 @@ class _ShiftSelectionPageState extends State<ShiftSelectionPage>
     required String? value,
     required List<String> items,
     required void Function(String?) onChanged,
+    Set<String> locked = const {},
   }) {
     return Container(
       decoration: BoxDecoration(
@@ -684,10 +692,7 @@ class _ShiftSelectionPageState extends State<ShiftSelectionPage>
                 fontWeight: FontWeight.w500,
               ),
               items: items
-                  .map((item) => DropdownMenuItem(
-                        value: item,
-                        child: Text(item),
-                      ))
+                  .map((item) => lockableMenuItem(item, locked: locked.contains(item)))
                   .toList(),
               onChanged: onChanged,
             ),
