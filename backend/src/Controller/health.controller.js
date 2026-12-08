@@ -6,7 +6,7 @@ import { track } from "../Services/agent_registry.js";
 import { languageFromReq } from "../Utils/llm.js";
 import { mineScope } from "../Utils/mine_scope.js";
 
-// POST /health/assess { mine_name, area, zone, shift, aqm: {label: value}, ppe: {label: value}, workers: [{name, heartRate, spo2}], persist }
+// POST /health/assess { mine_name, area, zone, shift, aqm: {label: value}, ppe: {label: value}, workers: [{name, heartRate, spo2, watch?: {label: value}}], persist }
 const assess = async (req, res) => {
   try {
     const { mine_name, area, zone, shift, aqm = {}, ppe = {}, workers = [], persist = false } = req.body ?? {};
