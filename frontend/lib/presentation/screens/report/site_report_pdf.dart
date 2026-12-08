@@ -1,0 +1,200 @@
+import 'dart:typed_data';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+
+/// Site report PDF built from GET /api/v1/reports/site (latest output of every agent).
+/// Uses the built-in Helvetica (works offline), so text is reduced to characters that font has.
+String pdfSafe(Object? v) {
+  const map = {
+    '‑': '-', '–': '-', '—': '-', '‘': "'", '’': "'", '“': '"', '”': '"', '…': '...', '≥': '>=', '≤': '<=', '→': '->',
+    '₂': '2', '₄': '4', '₃': '3', '•': '-', '♥': '', '\u202F': ' ', '\u2009': ' ',
+  };
+  final s = (v ?? '').toString();
+  final b = StringBuffer();
+  for (final r in s.runes) {
+    final ch = String.fromCharCode(r);
+    if (map.containsKey(ch)) {
+      b.write(map[ch]);
+    } else if (r < 256) {
+      b.write(ch);
+    } else {
+      b.write('?');
+    }
+  }
+  return b.toString();
+}
+
+String _date(Object? iso) {
+  final d = DateTime.tryParse('${iso ?? ''}')?.toLocal();
+  if (d == null) return '-';
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(d.day)}/${two(d.month)}/${d.year} ${two(d.hour)}:${two(d.minute)}';
+}
+
+const _navy = PdfColor.fromInt(0xFF1F579C);
+const _grey = PdfColor.fromInt(0xFF6B7280);
+const _line = PdfColor.fromInt(0xFFDDE2EA);
+
+PdfColor _sevColor(String? s) => switch (s) {
+      'critical' || 'immediate' || 'Critical' || 'Severe' || 'Action required' => const PdfColor.fromInt(0xFFDC2626),
+      'high' || 'this shift' || 'High' || 'Attention' => const PdfColor.fromInt(0xFFEA580C),
+      'medium' || 'Moderate' => const PdfColor.fromInt(0xFFD4A017),
+      'Normal' || 'Low' || 'Safe' => const PdfColor.fromInt(0xFF0F7A52),
+      _ => _grey,
+    };
+
+Map<String, dynamic> _m(Object? v) => v is Map ? v.cast<String, dynamic>() : <String, dynamic>{};
+List<Map<String, dynamic>> _l(Object? v) => v is List ? v.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList() : [];
+
+Future<Uint8List> buildSiteReportPdf(Map<String, dynamic> r) async {
+  final doc = pw.Document(title: 'Mine Safety Site Report', author: 'Mine Wadhwani');
+  final ex = _m(r['executive']);
+  final status = '${ex['overall_status'] ?? '-'}';
+
+  pw.Widget h(String t) => pw.Padding(
+        padding: const pw.EdgeInsets.only(top: 14, bottom: 6),
+        child: pw.Container(
+          padding: const pw.EdgeInsets.only(bottom: 3),
+          decoration: const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(color: _line, width: 1.2))),
+          child: pw.Text(t, style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: _navy)),
+        ),
+      );
+  pw.Widget p(Object? t, {PdfColor? color, bool bold = false, double size = 9.5}) => pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 3),
+        child: pw.Text(pdfSafe(t), style: pw.TextStyle(fontSize: size, color: color, fontWeight: bold ? pw.FontWeight.bold : null)),
+      );
+  pw.Widget none() => p('No data yet.', color: _grey);
+  pw.Widget kv(Map<String, Object?> items) => pw.Wrap(spacing: 14, runSpacing: 3, children: [
+        for (final e in items.entries)
+          if (e.value != null && '${e.value}'.isNotEmpty)
+            pw.RichText(
+              text: pw.TextSpan(children: [
+                pw.TextSpan(text: '${pdfSafe(e.key)}: ', style: const pw.TextStyle(fontSize: 9, color: _grey)),
+                pw.TextSpan(text: pdfSafe(e.value), style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+              ]),
+            ),
+      ]);
+  pw.Widget table(List<String> head, List<List<Object?>> rows, {Map<int, pw.TableColumnWidth>? widths}) => pw.TableHelper.fromTextArray(
+        headers: head,
+        data: [for (final r in rows) r.map(pdfSafe).toList()],
+        headerStyle: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: _grey),
+        cellStyle: const pw.TextStyle(fontSize: 8.5),
+        headerDecoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFFF3F5F8)),
+        border: const pw.TableBorder(horizontalInside: pw.BorderSide(color: _line, width: 0.6), bottom: pw.BorderSide(color: _line, width: 0.6)),
+        cellAlignment: pw.Alignment.topLeft,
+        columnWidths: widths,
+      );
+  List<pw.Widget> findings(Object? list) => [
+        for (final f in _l(list)) p('- ${f['title']}${(f['message'] ?? '').toString().isNotEmpty ? ': ${f['message']}' : ''}', color: _sevColor(f['severity'] as String?)),
+      ];
+
+  final air = _m(r['air']), watch = _m(r['watch']), ppe = _m(r['ppe']);
+  final airD = _m(air['data']), w = _m(watch['data']), ppeD = _m(ppe['data']);
+  final combined = _m(r['combined']);
+  final li = r['last_inspection'] == null ? null : _m(r['last_inspection']);
+  final ho = r['handover'] == null ? null : _m(r['handover']);
+  final actions = _m(r['actions']);
+  final alerts = _m(r['alerts_24h']);
+
+  doc.addPage(pw.MultiPage(
+    pageFormat: PdfPageFormat.a4,
+    margin: const pw.EdgeInsets.fromLTRB(32, 32, 32, 36),
+    footer: (c) => pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
+      pw.Text('Generated by Mine Wadhwani AI agents. AI text is advisory: verify before acting.', style: const pw.TextStyle(fontSize: 7.5, color: _grey)),
+      pw.Text('Page ${c.pageNumber} of ${c.pagesCount}', style: const pw.TextStyle(fontSize: 7.5, color: _grey)),
+    ]),
+    build: (c) => [
+      pw.Text('Mine Safety Site Report', style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold, color: _navy)),
+      p('${r['mine_name'] ?? ''}  |  Generated ${_date(r['generated_at'])}', color: _grey),
+      pw.SizedBox(height: 6),
+      pw.Container(
+        padding: const pw.EdgeInsets.all(10),
+        decoration: pw.BoxDecoration(border: pw.Border(left: pw.BorderSide(color: _sevColor(status), width: 4)), color: const PdfColor.fromInt(0xFFF5F7FA)),
+        child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+          p('Overall status: $status', bold: true, size: 12, color: _sevColor(status)),
+          p(ex['summary']),
+          if (ex['ai_generated'] == true) p('Summary written by AI from the data in this report.', color: _grey, size: 7.5),
+        ]),
+      ),
+
+      h('Major actions'),
+      if (_l(ex['major_actions']).isEmpty)
+        p('No major actions.', color: _grey)
+      else
+        table(['Priority', 'Action', 'Owner'], [for (final a in _l(ex['major_actions'])) [a['priority'], a['action'], a['owner'] ?? '']],
+            widths: {0: const pw.FixedColumnWidth(60), 1: const pw.FlexColumnWidth(4), 2: const pw.FlexColumnWidth(1.4)}),
+
+      h('Live monitoring'),
+      if (combined.isNotEmpty) ...[
+        p('Combined health risk (AI Health Manager): ${combined['level'] ?? '-'} (${combined['score'] ?? '-'}/100)', bold: true, color: _sevColor(combined['level'] as String?)),
+        if (_m(combined['advice'])['summary'] != null) p(_m(combined['advice'])['summary']),
+      ],
+      p('Air quality (AQM)', bold: true),
+      if (air.isEmpty) none() else ...[
+        kv({'Device': airD['device'], 'Status': airD['online'] == true ? 'online' : 'offline${airD['timeago'] != null ? ' (last data ${airD['timeago']})' : ''}', 'Checked': _date(air['at'])}),
+        if (airD['online'] == true) kv({for (final e in _m(airD['readings']).entries) e.key: e.value}),
+        ...findings(air['findings']),
+        if (_l(air['findings']).isEmpty) p('Within limits.', color: _sevColor('Normal')),
+      ],
+      p('Worker health (watch)', bold: true),
+      if (watch.isEmpty) none() else ...[
+        kv({'Worker': w['worker'], 'Heart rate': w['heart_rate'] == null ? null : '${w['heart_rate']} bpm', 'Resting': w['resting_heart_rate'], 'SpO2': w['spo2'] == null ? 'not measured' : '${w['spo2']} %', 'Body Battery': w['body_battery'], 'Stress (avg)': w['stress_avg'], 'Last sync': w['minutes_since_sync'] == null ? null : '${w['minutes_since_sync']} min ago'}),
+        ...findings(watch['findings']),
+        if (_l(watch['findings']).isEmpty) p('No health issues detected.', color: _sevColor('Normal')),
+      ],
+      p('PPE (drone)', bold: true),
+      if (ppe.isEmpty) none() else ...[
+        kv({'Workers seen': ppeD['workers'], 'Compliance': '${ppeD['compliance']} %', 'Last image': _date(ppe['at'])}),
+        ...findings(ppe['findings']),
+        if (_l(ppe['findings']).isEmpty) p('All workers in helmet and vest.', color: _sevColor('Normal')),
+      ],
+
+      h('Last inspection'),
+      if (li == null) none() else ...[
+        kv({'Mine': li['mine_name'], 'Area': li['area'], 'Type': li['type'], 'Shift': li['shift'], 'Date': _date(li['date'])}),
+        kv({'YES': li['yes'], 'NO': li['no'], 'NA': li['na'], 'Compliance': li['compliance'] == null ? '-' : '${li['compliance']} %'}),
+        if (_l(li['non_compliant']).isNotEmpty) ...[
+          pw.SizedBox(height: 4),
+          table(['Code', 'Non-compliant item', 'Comment'], [for (final q in _l(li['non_compliant'])) [q['code'], q['question'], q['comment']]],
+              widths: {0: const pw.FixedColumnWidth(40), 1: const pw.FlexColumnWidth(3), 2: const pw.FlexColumnWidth(2)}),
+        ],
+        if ('${li['observations'] ?? ''}'.isNotEmpty) p('Observations: ${li['observations']}'),
+      ],
+      kv({'Inspections in the last 7 days': _m(r['week'])['inspections'], 'Average compliance': _m(r['week'])['avg_compliance'] == null ? '-' : '${_m(r['week'])['avg_compliance']} %'}),
+
+      h('Shift handover'),
+      if (ho == null) none() else ...[
+        kv({'Area': ho['area'], 'Shift': '${ho['from_shift']} -> ${ho['to_shift']}', 'Date': _date(ho['date']), 'Signed': ho['acknowledged'] == true ? 'yes (${ho['ack_name'] ?? ''})' : 'NOT signed yet'}),
+        p(ho['summary']),
+        for (final c in (ho['critical'] as List? ?? [])) p('- Critical: $c', color: _sevColor('critical')),
+        for (final c in (ho['watch_next'] as List? ?? [])) p('- Check: $c'),
+      ],
+
+      h('Corrective actions'),
+      kv({'Open': actions['open'], 'Overdue': actions['overdue'], for (final e in _m(actions['by_severity']).entries) e.key: e.value}),
+      if (_l(actions['top']).isNotEmpty) ...[
+        pw.SizedBox(height: 4),
+        table(['Severity', 'Area', 'Action', 'Owner', 'Due'], [
+          for (final a in _l(actions['top'])) [a['severity'], a['area'], a['action'] ?? a['questionText'], a['owner'], '${_date(a['dueAt'])}${a['overdue'] == true ? ' OVERDUE' : ''}'],
+        ], widths: {0: const pw.FixedColumnWidth(48), 1: const pw.FlexColumnWidth(1.2), 2: const pw.FlexColumnWidth(3), 3: const pw.FlexColumnWidth(1.3), 4: const pw.FlexColumnWidth(1.6)}),
+      ],
+
+      h('Spontaneous heating (Risk Monitor)'),
+      if (_l(r['risk_monitor']).isEmpty) none() else
+        table(['Zone', 'Level', 'Grade', 'Index', 'Summary'], [
+          for (final z in _l(r['risk_monitor'])) [z['zone'], z['level'], z['grade'], z['risk_index'], z['summary']],
+        ], widths: {0: const pw.FlexColumnWidth(1.2), 1: const pw.FixedColumnWidth(50), 2: const pw.FixedColumnWidth(34), 3: const pw.FixedColumnWidth(34), 4: const pw.FlexColumnWidth(4)}),
+
+      h('Latest health assessment'),
+      if (r['health_assessment'] == null) none() else ...[
+        kv({'Zone': _m(r['health_assessment'])['zone'] ?? _m(r['health_assessment'])['area'], 'Level': _m(r['health_assessment'])['level'], 'Score': _m(r['health_assessment'])['score'], 'Date': _date(_m(r['health_assessment'])['at'])}),
+        p(_m(r['health_assessment'])['summary']),
+      ],
+
+      h('Alerts in the last 24 hours'),
+      kv({'Total': alerts['total'], for (final e in _m(alerts['by_severity']).entries) e.key: e.value}),
+      for (final a in _l(alerts['recent'])) p('- ${_date(a['at'])}  [${a['severity']}] ${a['title']}', color: _sevColor(a['severity'] as String?)),
+    ],
+  ));
+  return doc.save();
+}

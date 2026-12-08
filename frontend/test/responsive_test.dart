@@ -38,6 +38,7 @@ import 'package:mine_wadhwani/presentation/screens/stockpile/stockpile_complianc
 import 'package:mine_wadhwani/presentation/screens/stockpile/stockpile_data.dart';
 import 'package:mine_wadhwani/presentation/screens/stockpile/stockpile_overview_page.dart';
 import 'package:mine_wadhwani/presentation/screens/stockpile/stockpile_report_preview_page.dart';
+import 'package:mine_wadhwani/presentation/screens/agent/live_monitor_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // 1x1 transparent PNG (report pages decode the signature image).
@@ -88,6 +89,7 @@ Map<String, Widget Function()> screens() => {
       'Chat': () => const ChatScreen(),
       'Agents hub': () => const AgentsHubScreen(),
       'Risk monitor': () => const RiskMonitorScreen(),
+      'Live monitoring': () => const LiveMonitorScreen(),
     };
 
 void main() {

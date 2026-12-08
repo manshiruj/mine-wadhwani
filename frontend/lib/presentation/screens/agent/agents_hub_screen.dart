@@ -4,6 +4,7 @@ import 'package:mine_wadhwani/core/di/injection_container.dart';
 import 'package:mine_wadhwani/core/l10n/app_language.dart';
 import 'package:mine_wadhwani/core/network/api_client.dart';
 import 'package:mine_wadhwani/presentation/screens/agent/agent_widgets.dart';
+import 'package:mine_wadhwani/presentation/screens/agent/live_monitor_screen.dart';
 import 'package:mine_wadhwani/presentation/screens/agent/risk_monitor_screen.dart';
 
 /// All AI agents with their trigger and live activity (refreshes every 10 s).
@@ -63,6 +64,11 @@ class _AgentsHubScreenState extends State<AgentsHubScreen> {
     return Scaffold(
       backgroundColor: kBg,
       appBar: agentAppBar(tr('ai_agents'), actions: [
+        IconButton(
+          tooltip: tr('live_monitoring'),
+          icon: const Icon(Icons.monitor_heart_outlined),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LiveMonitorScreen())),
+        ),
         IconButton(onPressed: _load, icon: const Icon(Icons.refresh), tooltip: tr('retry')),
       ]),
       body: agents == null

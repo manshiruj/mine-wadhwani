@@ -36,8 +36,8 @@ export const parseJsonReply = (text) => {
   }
 };
 
-// Free-text chat: messages = [{role: "user"|"assistant", content}]. Returns reply text or null.
-export const chatText = async (system, messages, { maxTokens = 1200 } = {}) => {
+// One chat-completions call; returns the reply text, or null when AI is off / fails (callers must fall back).
+const complete = async (messages, { temperature, maxTokens, json = false }) => {
   if (!llmEnabled()) return null;
   try {
     const res = await fetch(`${BASE()}/chat/completions`, {
@@ -48,57 +48,39 @@ export const chatText = async (system, messages, { maxTokens = 1200 } = {}) => {
       },
       body: JSON.stringify({
         model: MODEL(),
-        temperature: 0.3,
+        temperature,
         max_tokens: maxTokens,
+        ...(json ? { response_format: { type: "json_object" } } : {}),
+        // gpt-oss models reason first; keep it short so free-tier token limits last.
         ...(MODEL().includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
-        messages: [{ role: "system", content: system }, ...messages],
+        messages,
       }),
       signal: AbortSignal.timeout(45000),
     });
-    const json = await res.json().catch(() => ({}));
+    const body = await res.json().catch(() => ({}));
     if (!res.ok) {
-      console.error("LLM error:", res.status, json.error?.message ?? json);
+      console.error("LLM error:", res.status, body.error?.message ?? body);
       return null;
     }
-    return json.choices?.[0]?.message?.content?.trim() || null;
+    return body.choices?.[0]?.message?.content ?? null;
   } catch (e) {
     console.error("LLM request failed:", e.message);
     return null;
   }
 };
 
+// Free-text chat: messages = [{role: "user"|"assistant", content}]. Returns reply text or null.
+export const chatText = async (system, messages, { maxTokens = 1200 } = {}) =>
+  (await complete([{ role: "system", content: system }, ...messages], { temperature: 0.3, maxTokens }))?.trim() || null;
+
 // Returns parsed JSON object, or null when AI is not configured / fails (callers must fall back).
 export const chatJSON = async (system, user, { maxTokens = 1500 } = {}) => {
-  if (!llmEnabled()) return null;
-  try {
-    const res = await fetch(`${BASE()}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${process.env.LLM_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: MODEL(),
-        temperature: 0.2,
-        max_tokens: maxTokens,
-        response_format: { type: "json_object" },
-        // gpt-oss models reason first; keep it short so free-tier token limits last.
-        ...(MODEL().includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
-        messages: [
-          { role: "system", content: `${system}\nReply with a single JSON object only.` },
-          { role: "user", content: typeof user === "string" ? user : JSON.stringify(user) },
-        ],
-      }),
-      signal: AbortSignal.timeout(45000),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      console.error("LLM error:", res.status, json.error?.message ?? json);
-      return null;
-    }
-    return parseJsonReply(json.choices?.[0]?.message?.content);
-  } catch (e) {
-    console.error("LLM request failed:", e.message);
-    return null;
-  }
+  const reply = await complete(
+    [
+      { role: "system", content: `${system}\nReply with a single JSON object only.` },
+      { role: "user", content: typeof user === "string" ? user : JSON.stringify(user) },
+    ],
+    { temperature: 0.2, maxTokens, json: true },
+  );
+  return parseJsonReply(reply);
 };

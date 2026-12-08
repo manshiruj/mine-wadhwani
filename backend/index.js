@@ -6,6 +6,7 @@ import { connectDB } from "./src/DB/index.db.js";
 import app from "./app.js";
 import { escalateOverdue } from "./src/Services/shift_agent.js";
 import { runRiskMonitorCycle } from "./src/Services/risk_monitor.js";
+import { runLiveCycle } from "./src/Services/live_monitors.js";
 import { track } from "./src/Services/agent_registry.js";
 connectDB()
   .then(() => {
@@ -20,9 +21,11 @@ connectDB()
         console.error("Escalation error:", e.message),
       );
     const monitorRisk = () => runRiskMonitorCycle().catch((e) => console.error("Risk monitor error:", e.message));
+    const monitorLive = () => runLiveCycle().catch((e) => console.error("Live monitor error:", e.message));
+    setInterval(monitorLive, Number(process.env.MONITOR_INTERVAL_MIN || 5) * 60 * 1000);
     setInterval(escalate, 15 * 60 * 1000);
     setInterval(monitorRisk, Number(process.env.RISK_MONITOR_INTERVAL_MIN || 10) * 60 * 1000);
-    setTimeout(() => { escalate(); monitorRisk(); }, 5000);
+    setTimeout(() => { escalate(); monitorRisk(); monitorLive(); }, 5000);
   })
   .catch((e) => {
     console.log("DB connection error", e);

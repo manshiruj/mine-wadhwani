@@ -2,3 +2,5 @@
 /.env
 /dist
 /coverage
+atlas-credentials.env
+

@@ -1,6 +1,7 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:mine_wadhwani/core/routing/app_router.gr.dart';
 import 'package:mine_wadhwani/presentation/bloc/auth_bloc/auth_bloc.dart';
 import 'package:mine_wadhwani/presentation/bloc/auth_bloc/auth_event.dart';
@@ -11,6 +12,7 @@ import 'package:mine_wadhwani/presentation/screens/notifications/notification_sc
 import 'package:mine_wadhwani/presentation/screens/pending_inspections/pending_inspections_screen.dart';
 import 'package:mine_wadhwani/presentation/screens/profile/profile_screen.dart';
 import 'package:mine_wadhwani/presentation/screens/risk_analysis/risk_analysis_screen.dart';
+import 'package:mine_wadhwani/presentation/screens/report/site_report_screen.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:mine_wadhwani/core/di/injection_container.dart';
 import 'package:mine_wadhwani/core/l10n/app_language.dart';
@@ -186,8 +188,10 @@ class HomePage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Header row (wraps on phones)
-                      Wrap(
+                      // Header row (wraps on phones); full width so the buttons sit at the right.
+                      SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
                         alignment: WrapAlignment.spaceBetween,
                         crossAxisAlignment: WrapCrossAlignment.start,
                         spacing: 12,
@@ -277,7 +281,11 @@ class HomePage extends StatelessWidget {
                               ),
                             ],
                           ),
-                          ElevatedButton.icon(
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                          Flexible(
+                            child: ElevatedButton.icon(
                             onPressed: () {},
                             icon: const Icon(
                               Icons.phone_in_talk_rounded,
@@ -285,6 +293,7 @@ class HomePage extends StatelessWidget {
                             ),
                             label: Text(
                               tr('Emergency Contact'),
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 14,
@@ -303,7 +312,30 @@ class HomePage extends StatelessWidget {
                               elevation: 0,
                             ),
                           ),
+                          ),
+                          const SizedBox(width: 8),
+                          PopupMenuButton<String>(
+                            tooltip: tr('More apps'),
+                            icon: const Icon(Icons.apps_rounded, color: primary),
+                            onSelected: (url) => launchUrl(
+                              Uri.parse(url),
+                              mode: LaunchMode.externalApplication,
+                            ),
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(
+                                value: 'https://shield-mine.onrender.com/',
+                                child: Row(children: [
+                                  Icon(Icons.open_in_new_rounded, size: 16),
+                                  SizedBox(width: 8),
+                                  Text('Shield-Mine'),
+                                ]),
+                              ),
+                            ],
+                          ),
+                            ],
+                          ),
                         ],
+                      ),
                       ),
 
                       const SizedBox(height: 24),
@@ -490,6 +522,14 @@ class HomePage extends StatelessWidget {
             SizedBox(width: narrow ? 4 : 12),
 
             // AI agents status
+            // On phones the report is in the profile menu (no room in the bar).
+            if (!narrow) IconButton(
+              tooltip: tr('site_report'),
+              visualDensity: narrow ? VisualDensity.compact : null,
+              icon: const Icon(Icons.summarize_outlined, color: Colors.white, size: 24),
+              onPressed: () => Navigator.push(
+                  context, MaterialPageRoute(builder: (_) => const SiteReportScreen())),
+            ),
             IconButton(
               tooltip: tr('ai_agents'),
               visualDensity: narrow ? VisualDensity.compact : null,
@@ -627,6 +667,16 @@ class HomePage extends StatelessWidget {
                   ),
                 ),
                 PopupMenuItem(
+                  value: 'report',
+                  child: Row(
+                    children: [
+                      Icon(Icons.summarize_outlined, size: 17, color: Colors.black54),
+                      SizedBox(width: 10),
+                      Text(tr('site_report'), style: TextStyle(fontSize: 13)),
+                    ],
+                  ),
+                ),
+                PopupMenuItem(
                   value: 'logout',
                   child: Row(
                     children: [
@@ -647,6 +697,8 @@ class HomePage extends StatelessWidget {
               onSelected: (value) {
                 if (value == 'logout') {
                   context.read<AuthBloc>().add(const AuthLogoutRequested());
+                } else if (value == 'report') {
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const SiteReportScreen()));
                 } else if (value == 'profile') {
                   Navigator.push(
                     context,
