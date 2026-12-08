@@ -16,28 +16,35 @@ class _MineSelectionPageState extends State<MineSelectionPage> {
   static const Color lightBg = Color(0xFFF5F7FA);
   static const Color greenAccent = Color(0xFF3DAA6E);
 
+  // Logo assets keyed by the exact dropdown item text.
+  static const Map<String, String> _logos = {
+    'Coal India Limited (CIL)': 'assets/images/cil_logo.png',
+    'Bharat Coking Coal Limited (BCCL)': 'assets/images/bccl_logo.jpeg',
+    'Eastern Coalfields Limited (ECL)': 'assets/images/ecl_logo.jpg',
+  };
+
   String? _selectedMine;
   String? _selectedMineType;
   String? _selectedArea;
   String? _selectedCompany;
 
   final List<String> _companies = [
-  'Coal India Limited (CIL)',
-  // 'Singareni Collieries Company',
-  // 'Gujarat Mineral Development Corp',
-  // 'Hindustan Copper Limited',
-  // 'National Mineral Development Corp',
-  // 'Steel Authority of India',
-  // 'Tata Steel Mining',
-  // 'Vedanta Resources',
-  // 'Adani Enterprises',
-  // 'JSW Steel',
+    'Coal India Limited (CIL)',
+    // 'Singareni Collieries Company',
+    // 'Gujarat Mineral Development Corp',
+    // 'Hindustan Copper Limited',
+    // 'National Mineral Development Corp',
+    // 'Steel Authority of India',
+    // 'Tata Steel Mining',
+    // 'Vedanta Resources',
+    // 'Adani Enterprises',
+    // 'JSW Steel',
   ];
 
   final List<String> _mines = [
     'Bharat Coking Coal Limited (BCCL)',
+    'Eastern Coalfields Limited (ECL)',
     // 'Central Coalfields Ltd',
-    // 'Eastern Coalfields Ltd',
     // 'Mahanadi Coalfields Ltd',
     // 'Northern Coalfields Ltd',
     // 'South Eastern Coalfields Ltd',
@@ -55,50 +62,70 @@ class _MineSelectionPageState extends State<MineSelectionPage> {
     // 'Non-Metal',
   ];
 
-  final List<String> _areas = [
-    // 'Panel',
-    // 'Face',
-    // 'Haul road',
-    // 'CHP',
-    // 'Workshop',
-    // 'Substation',
-    // 'Pump house',
-    // 'Magazine',
-    // 'Shaft/In-bye/Out-bye',
-    // 'Working Face',
-    // 'Travelling Galleries',
-    // 'Hauling Roadways',
-    // 'Man-riding Roadways',
-    // 'Pumping Area',
-    // 'Pillar',
-    // 'Rest Shelter',
-    // 'Underground Substation',
-    // 'Explosive Magazine',
-        'Kusunda',
-        'Kankanee'
-        // 'East Basuriya',
-        // 'Sijua',
-        // 'Tetulmari',
-        // 'Mudidih',
-        // 'Katras Choitoudih',
-        // 'Jogta',
-        // 'Govindpur',
-        // 'Bastacolla',
-        // 'Lodna',
-        // 'Barora',
-        // 'Block II',
-        // 'Pootkee Balihari',
-        // 'Dahibari',
-        // 'Basantimata',
-        // 'Phularitand',
-        // 'Muraidih'
-  ];
+  // final List<String> _areas = [
+  //   // 'Panel',
+  //   // 'Face',
+  //   // 'Haul road',
+  //   // 'CHP',
+  //   // 'Workshop',
+  //   // 'Substation',
+  //   // 'Pump house',
+  //   // 'Magazine',
+  //   // 'Shaft/In-bye/Out-bye',
+  //   // 'Working Face',
+  //   // 'Travelling Galleries',
+  //   // 'Hauling Roadways',
+  //   // 'Man-riding Roadways',
+  //   // 'Pumping Area',
+  //   // 'Pillar',
+  //   // 'Rest Shelter',
+  //   // 'Underground Substation',
+  //   // 'Explosive Magazine',
+  //   'Kusunda',
+  //   'Kankanee',
+  //   'Mugma Area',
+  //   // 'East Basuriya',
+  //   // 'Sijua',
+  //   // 'Tetulmari',
+  //   // 'Mudidih',
+  //   // 'Katras Choitoudih',
+  //   // 'Jogta',
+  //   // 'Govindpur',
+  //   // 'Bastacolla',
+  //   // 'Lodna',
+  //   // 'Barora',
+  //   'Block II',
+  //   'Pootkee Balihari',
+  //   // 'Dahibari',
+  //   // 'Basantimata',
+  //   // 'Phularitand',
+  //   // 'Muraidih'
+  // ];
+
+    final Map<String, List<String>> _minesBySubsidiary = {
+    'Bharat Coking Coal Limited (BCCL)': [
+      'Kusunda',
+      'Kankanee',
+      'Block II',
+      'Pootkee Balihari',
+      'Katras Area',
+    ],
+    'Eastern Coalfields Limited (ECL)': [
+      'Mugma Area',
+      'Sonepur Bazari',
+    ],
+  };
+
+  List<String> get _areas =>
+      _selectedMine == null ? [] : (_minesBySubsidiary[_selectedMine] ?? []);
+
+  final List<String> _oldAreas = [
 
   bool get _canProceed =>
-    _selectedMine != null &&
-    _selectedMineType != null &&
-    _selectedArea != null &&
-    _selectedCompany != null;
+      _selectedMine != null &&
+      _selectedMineType != null &&
+      _selectedArea != null &&
+      _selectedCompany != null;
 
   @override
   Widget build(BuildContext context) {
@@ -126,6 +153,7 @@ class _MineSelectionPageState extends State<MineSelectionPage> {
                     icon: Icons.domain_rounded,
                     value: _selectedCompany,
                     items: _companies,
+                    logos: _logos,
                     onChanged: (val) => setState(() => _selectedCompany = val),
                   ),
                   const SizedBox(height: 16),
@@ -135,7 +163,11 @@ class _MineSelectionPageState extends State<MineSelectionPage> {
                     icon: Icons.business_rounded,
                     value: _selectedMine,
                     items: _mines,
-                    onChanged: (val) => setState(() => _selectedMine = val),
+                    logos: _logos,
+                    onChanged: (val) => setState(() {
+                      if (val != _selectedMine) _selectedArea = null;
+                      _selectedMine = val;
+                    }),
                   ),
                   const SizedBox(height: 16),
                   _buildDropdownCard(
@@ -150,7 +182,10 @@ class _MineSelectionPageState extends State<MineSelectionPage> {
                   const SizedBox(height: 16),
                   _buildDropdownCard(
                     label: tr('Mine Name'),
-                    hint: 'Select mine name',
+                    hint: _selectedMine == null
+                        ? 'Select subsidiary first'
+                        : 'Select mine name',
+                    enabled: _selectedMine != null,
                     icon: Icons.map_rounded,
                     value: _selectedArea,
                     items: _areas,
@@ -187,13 +222,13 @@ class _MineSelectionPageState extends State<MineSelectionPage> {
                         children: [
                           Text(
                             tr('Next'),
-                            style: TextStyle(
+                            style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                          SizedBox(width: 8),
-                          Icon(Icons.arrow_forward_rounded, size: 20),
+                          const SizedBox(width: 8),
+                          const Icon(Icons.arrow_forward_rounded, size: 20),
                         ],
                       ),
                     ),
@@ -221,7 +256,7 @@ class _MineSelectionPageState extends State<MineSelectionPage> {
         children: [
           Text(
             tr('Start Inspection'),
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
               color: Colors.white,
@@ -229,7 +264,7 @@ class _MineSelectionPageState extends State<MineSelectionPage> {
           ),
           Text(
             tr('Step 1 of 2'),
-            style: TextStyle(fontSize: 11, color: Colors.white60),
+            style: const TextStyle(fontSize: 11, color: Colors.white60),
           ),
         ],
       ),
@@ -275,23 +310,57 @@ class _MineSelectionPageState extends State<MineSelectionPage> {
           child: Icon(icon, color: navyBlue, size: 22),
         ),
         const SizedBox(width: 12),
-        Expanded(child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF1A1A2E),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1A1A2E),
+                ),
               ),
-            ),
-            Text(
-              subtitle,
-              style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-            ),
-          ],
-        )),
+              Text(
+                subtitle,
+                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Logo for a dropdown item, falling back to a generic icon if the
+  /// asset is missing.
+  Widget _logo(String path) {
+    return Image.asset(
+      path,
+      width: 28,
+      height: 28,
+      fit: BoxFit.contain,
+      errorBuilder: (_, __, ___) =>
+          const Icon(Icons.business_rounded, size: 22, color: navyBlue),
+    );
+  }
+
+  /// One dropdown row: optional logo + item text.
+  Widget _itemRow(String item, Map<String, String> logos) {
+    final logoPath = logos[item];
+    return Row(
+      children: [
+        if (logoPath != null) ...[
+          _logo(logoPath),
+          const SizedBox(width: 10),
+        ],
+        Expanded(
+          child: Text(
+            item,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
       ],
     );
   }
@@ -303,6 +372,8 @@ class _MineSelectionPageState extends State<MineSelectionPage> {
     required String? value,
     required List<String> items,
     required void Function(String?) onChanged,
+    Map<String, String> logos = const {},
+    bool enabled = true,
   }) {
     return Container(
       decoration: BoxDecoration(
@@ -367,13 +438,16 @@ class _MineSelectionPageState extends State<MineSelectionPage> {
                 color: Color(0xFF1A1A2E),
                 fontWeight: FontWeight.w500,
               ),
+              // Same row (logo + text) for the selected value shown in the card.
+              selectedItemBuilder: (context) =>
+                  items.map((item) => _itemRow(item, logos)).toList(),
               items: items
                   .map((item) => DropdownMenuItem(
                         value: item,
-                        child: Text(item),
+                        child: _itemRow(item, logos),
                       ))
                   .toList(),
-              onChanged: onChanged,
+              onChanged: enabled ? onChanged : null,
             ),
           ),
         ],
