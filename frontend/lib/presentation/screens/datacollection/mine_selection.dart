@@ -119,8 +119,6 @@ class _MineSelectionPageState extends State<MineSelectionPage> {
   List<String> get _areas =>
       _selectedMine == null ? [] : (_minesBySubsidiary[_selectedMine] ?? []);
 
-  final List<String> _oldAreas = [
-
   bool get _canProceed =>
       _selectedMine != null &&
       _selectedMineType != null &&
